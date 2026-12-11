@@ -1,0 +1,54 @@
+services:
+  center:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "center.app"]
+    environment:
+      CENTER_DATA_DIR: /data
+      CENTER_PORT: "8090"
+      LOG_LEVEL: INFO
+    ports:
+      - "8090:8090"
+    volumes:
+      - center-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "gateway.main"]
+    depends_on:
+      center:
+        condition: service_healthy
+    environment:
+      GATEWAY_DATA_DIR: /data
+      GATEWAY_PORT: "8080"
+      CACHE_LIMIT_BYTES: "52428800"
+      CENTER_URL: http://center:8090
+      FORWARD_POLL_SECONDS: "0.25"
+      CENTER_TIMEOUT_SECONDS: "5"
+      LOG_LEVEL: INFO
+    ports:
+      - "8080:8080"
+    volumes:
+      - gateway-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # SIGTERM gets a graceful drain attempt; the guarantees also hold for
+    # `docker kill` (SIGKILL), which is tested explicitly.
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+volumes:
+  gateway-data:
+  center-data:
